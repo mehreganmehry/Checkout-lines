@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Why is the other checkout line always faster?</title>
+<meta name="claude:search" content="An interactive explorable about checkout lines. You pick a line at a supermarket, watch every line move, and see who finishes first. Then you simulate it 100 or 1,000 times to find out whether the other line really is faster. Playful, colorful, made for phones.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+  /* ---------- COLORS: change these to restyle the whole page ---------- */
+  :root {
+    --bg: #fdeef3;        /* page background */
+    --card: #ffffff;      /* white boxes */
+    --ink: #3b1f2c;       /* main text */
+    --soft: #8a6477;      /* quieter text */
+    --belt: #b84a74;      /* the register at the bottom of each line */
+    --you: #ffc933;       /* the customer that is YOU */
+    --shopper: #d9608a;   /* every other customer */
+    --good: #e0457b;      /* pink = you won */
+    --bad: #8b78b8;       /* purple = someone beat you */
+    box-sizing: border-box;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #24121c; --card: #301a26; --ink: #fbe9f0; --soft: #d3a9ba;
+      --belt: #8a3f5f; --shopper: #b4486f;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #24121c; --card: #301a26; --ink: #fbe9f0; --soft: #d3a9ba;
+    --belt: #8a3f5f; --shopper: #b4486f;
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-padding-top: env(safe-area-inset-top, 0px); }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font-family: "Bricolage Grotesque", system-ui, -apple-system, "Segoe UI", sans-serif;
+    line-height: 1.5; padding: 20px 14px 48px;
+  }
+  main { max-width: 560px; margin: 0 auto; }
+  h1 { font-size: 2rem; line-height: 1.1; margin: 8px 0 10px; font-weight: 800; }
+  h2 { font-size: 1.25rem; margin: 0 0 8px; font-weight: 800; }
+  p { margin: 0 0 10px; }
+  .soft { color: var(--soft); }
+
+  .card { background: var(--card); border-radius: 18px; padding: 16px; margin: 16px 0; }
+
+  /* ---------- the lines ---------- */
+  .lanes { display: flex; gap: 8px; justify-content: center; align-items: flex-end; min-height: 300px; }
+  .lane {
+    flex: 1; max-width: 90px; border: 3px solid transparent; border-radius: 14px;
+    background: transparent; padding: 6px 4px; cursor: pointer; color: inherit;
+    font: inherit; display: flex; flex-direction: column; justify-content: flex-end;
+  }
+  .lane:focus-visible { outline: 3px solid var(--you); outline-offset: 2px; }
+  .lane.picked { border-color: var(--you); background: rgba(255, 201, 51, 0.14); }
+  .lane.won { border-color: var(--good); }
+  .queue { display: flex; flex-direction: column-reverse; align-items: center; gap: 5px; min-height: 200px; justify-content: flex-start; }
+  .dot {
+    border-radius: 50%; background: var(--shopper); color: #fff; font-weight: 800;
+    display: flex; align-items: center; justify-content: center; font-size: 0.85rem;
+    /* --p is how much of this customer is done (0 to 100). It fills the ring. */
+    background-image: conic-gradient(rgba(0,0,0,0.28) calc(var(--p, 0) * 1%), transparent 0);
+  }
+  .dot.you { background-color: var(--you); color: #10201f; }
+  .register {
+    background: var(--belt); color: #fff; border-radius: 8px; margin-top: 8px;
+    padding: 6px 0; font-size: 0.8rem; font-weight: 600; text-align: center;
+  }
+  .laneName { text-align: center; font-size: 0.8rem; margin-top: 4px; color: var(--soft); }
+  .place { text-align: center; font-weight: 800; min-height: 1.4em; }
+
+  /* ---------- buttons ---------- */
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
+  button.btn {
+    font: inherit; font-weight: 800; border: 0; border-radius: 12px; padding: 12px 16px;
+    background: var(--ink); color: var(--bg); cursor: pointer;
+  }
+  button.btn.alt { background: transparent; color: var(--ink); border: 2px solid var(--ink); }
+  button.btn:disabled { opacity: 0.35; cursor: not-allowed; }
+  button.btn:focus-visible { outline: 3px solid var(--you); outline-offset: 2px; }
+  .stepper { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+  .stepper button { width: 38px; height: 38px; padding: 0; font-size: 1.2rem; }
+
+  /* ---------- result messages ---------- */
+  .verdict { font-weight: 800; font-size: 1.15rem; margin-top: 12px; min-height: 1.6em; }
+  .verdict.good { color: var(--good); }
+  .verdict.bad { color: var(--bad); }
+  .bar { height: 22px; border-radius: 11px; background: var(--bad); overflow: hidden; margin: 10px 0 6px; }
+  .bar > div { height: 100%; background: var(--good); width: 0%; transition: width 0.5s; }
+  .keep { font-weight: 800; }
+</style>
+</head>
+<body>
+<main>
+
+  <h1>Why is the other checkout line always faster?</h1>
+  <p class="soft">You know the feeling. You pick a line, and the one next to it zooms past. Is the universe out to get you? Let’s test it.</p>
+
+  <!-- STEP 1: the game -->
+  <section class="card">
+    <h2>Round 1: pick a line</h2>
+    <p class="soft">Tap a line to join it. You’re the yellow person at the very back. The number on each person is how many items they have.</p>
+
+    <div class="stepper">
+      <span>Lines:</span>
+      <button class="btn alt" id="fewer" aria-label="Fewer lines">−</button>
+      <span id="count">3</span>
+      <button class="btn alt" id="more" aria-label="More lines">+</button>
+    </div>
+
+    <div class="lanes" id="lanes" role="group" aria-label="Checkout lines"></div>
+    <div class="place" id="place"></div>
+
+    <div class="row">
+      <button class="btn" id="start" disabled>Start shopping</button>
+      <button class="btn alt" id="again" hidden>New lines</button>
+    </div>
+    <div class="verdict" id="verdict" aria-live="polite"></div>
+    <p class="soft" id="record"></p>
+  </section>
+
+  <!-- STEP 2: run it many times -->
+  <section class="card">
+    <h2>Round 2: stop guessing, count</h2>
+    <p class="soft">One round proves nothing. So let’s have the computer play for you, over and over, and always pick the first line.</p>
+    <div class="row">
+      <button class="btn" id="run100">Play 100 times</button>
+      <button class="btn alt" id="run1000">Play 1,000 times</button>
+    </div>
+    <div class="bar"><div id="barFill"></div></div>
+    <div class="verdict" id="statText" aria-live="polite"></div>
+    <p class="soft" id="statNote"></p>
+  </section>
+
+  <!-- STEP 3: the answer -->
+  <section class="card">
+    <h2>So what’s going on?</h2>
+    <p>Every line is equally likely to be the fastest. With <b id="n1">3</b> lines, yours wins about <b id="p1">1 in 3</b> times. That means a different line beats you <b id="p2">2 in 3</b> times.</p>
+    <p>The other line isn’t faster on purpose. You’re just one person, and there are many other lines that could beat you. More lines means more ways to lose. Try the + button and play again.</p>
+    <p class="keep">It’s not bad luck. It’s math, and it’s a little unfair.</p>
+  </section>
+
+</main>
+
+<script>
+/* =========================================================
+   HOW THIS WORKS (read this once, then everything makes sense)
+   - A "line" is a list of customers.
+   - Each customer has a number of items, and a time to check out.
+   - Every tick of the clock, the first customer in each line gets closer to being done.
+   - When the first customer is done, they leave and the next one steps up.
+   - When a line is empty, that line is finished.
+   ========================================================= */
+
+// ----- things that can change while you play -----
+var laneCount = 3;     // how many lines there are
+var lanes = [];        // lanes[0] is the first line, lanes[1] the second, ...
+var picked = null;     // which line the player tapped (null means none yet)
+var running = false;   // true while the animation is playing
+var timer = null;      // the thing that repeats the clock tick
+var finishOrder = [];  // line numbers in the order they finish
+var rounds = 0;        // how many rounds you've played
+var wins = 0;          // how many times you picked the fastest line
+
+// grab the parts of the page we need to change
+var el = function (id) { return document.getElementById(id); };
+
+// ---------- making a line of customers ----------
+function makeLine() {
+  var line = [];
+  var people = 2 + Math.floor(Math.random() * 4);       // 2 to 5 customers
+  for (var i = 0; i < people; i++) {
+    var items = 1 + Math.floor(Math.random() * 12);     // 1 to 12 items
+    // time = 3 seconds to pay, plus about 1 second per item (a little random)
+    var time = 3 + items * (0.8 + Math.random() * 0.6);
+    line.push({ items: items, time: time, left: time });
+  }
+  return line;
+}
+
+// how long a whole line takes, without animating it
+function totalTime(line) {
+  var sum = 0;
+  for (var i = 0; i < line.length; i++) { sum += line[i].time; }
+  return sum;
+}
+
+// ---------- drawing everything on screen ----------
+function draw() {
+  var html = "";
+  for (var i = 0; i < lanes.length; i++) {
+    var line = lanes[i];
+    var classes = "lane";
+    if (picked === i) { classes += " picked"; }
+    if (finishOrder[0] === i) { classes += " won"; }
+
+    var dots = "";
+    for (var j = 0; j < line.length; j++) {
+      var c = line[j];
+      var size = 26 + c.items * 1.6;                     // more items = bigger circle
+      var done = Math.round((1 - c.left / c.time) * 100); // how far along they are
+      var isYou = (picked === i && j === line.length - 1);
+      dots += '<div class="dot' + (isYou ? " you" : "") + '" style="width:' + size +
+              "px;height:" + size + "px;--p:" + done + '">' + c.items + "</div>";
+    }
+    html += '<button class="' + classes + '" data-lane="' + i + '" aria-label="Line ' + (i + 1) + '">' +
+            '<div class="queue">' + dots + "</div>" +
+            '<div class="register">register</div>' +
+            '<div class="laneName">line ' + (i + 1) + "</div></button>";
+  }
+  el("lanes").innerHTML = html;
+  el("count").textContent = laneCount;
+  el("start").disabled = (picked === null || running);
+}
+
+// ---------- starting a fresh round ----------
+function newRound() {
+  clearInterval(timer);
+  running = false;
+  picked = null;
+  finishOrder = [];
+  lanes = [];
+  for (var i = 0; i < laneCount; i++) { lanes.push(makeLine()); }
+  el("verdict").textContent = "";
+  el("verdict").className = "verdict";
+  el("place").textContent = "";
+  el("again").hidden = true;
+  el("start").hidden = false;
+  el("fewer").disabled = false;
+  el("more").disabled = false;
+  updateAnswer();
+  draw();
+}
+
+// ---------- the clock ----------
+function tick() {
+  var step = 0.6; // each tick moves the store clock forward 0.6 seconds
+  for (var i = 0; i < lanes.length; i++) {
+    var line = lanes[i];
+    if (line.length === 0) { continue; }       // this line is already finished
+    line[0].left -= step;                       // work on the first customer
+    if (line[0].left <= 0) { line.shift(); }    // they're done, they leave
+    if (line.length === 0) { finishOrder.push(i); } // line empty = finished!
+  }
+  draw();
+
+  // show your place as soon as your line is empty
+  var place = finishOrder.indexOf(picked);
+  if (place !== -1) { el("place").textContent = "You finished #" + (place + 1) + "!"; }
+
+  // when every line is empty, the round is over
+  if (finishOrder.length === lanes.length) { endRound(); }
+}
+
+function endRound() {
+  clearInterval(timer);
+  running = false;
+  rounds = rounds + 1;
+  var verdict = el("verdict");
+  if (finishOrder[0] === picked) {
+    wins = wins + 1;
+    verdict.textContent = "You picked the fastest line! Enjoy it. It doesn’t happen often.";
+    verdict.className = "verdict good";
+  } else {
+    verdict.textContent = "Line " + (finishOrder[0] + 1) + " won. Of course it did.";
+    verdict.className = "verdict bad";
+  }
+  el("record").textContent = "Your record: fastest line " + wins + " out of " + rounds +
+    " rounds. With " + laneCount + " lines, you’d expect about 1 in " + laneCount + ".";
+  el("again").hidden = false;
+  el("start").hidden = true;
+  el("fewer").disabled = false;
+  el("more").disabled = false;
+  draw();
+}
+
+// ---------- Round 2: play a lot of times without animation ----------
+function playMany(times) {
+  var youWon = 0;
+  for (var t = 0; t < times; t++) {
+    // make fresh lines and check if line 0 (your pick) has the smallest total time
+    var mine = totalTime(makeLine());
+    var fastest = true;
+    for (var k = 1; k < laneCount; k++) {
+      if (totalTime(makeLine()) < mine) { fastest = false; }
+    }
+    if (fastest) { youWon = youWon + 1; }
+  }
+  var percent = Math.round((youWon / times) * 100);
+  el("barFill").style.width = percent + "%";
+  el("statText").textContent = "Your line was the fastest " + youWon + " out of " + times +
+    " times (" + percent + "%).";
+  el("statNote").textContent = "The pink part of the bar is your wins. The purple part is when another line beat you. With " +
+    laneCount + " lines, math says to expect about " + Math.round(100 / laneCount) + "% pink.";
+}
+
+// ---------- the answer text at the bottom ----------
+function updateAnswer() {
+  el("n1").textContent = laneCount;
+  el("p1").textContent = "1 in " + laneCount;
+  el("p2").textContent = (laneCount - 1) + " in " + laneCount;
+}
+
+// ---------- buttons ----------
+el("lanes").addEventListener("click", function (e) {
+  if (running || finishOrder.length > 0) { return; }   // can't change after the round starts
+  var button = e.target.closest("button[data-lane]");
+  if (button) { picked = Number(button.getAttribute("data-lane")); draw(); }
+});
+el("start").addEventListener("click", function () {
+  running = true;
+  el("fewer").disabled = true;
+  el("more").disabled = true;
+  draw();
+  timer = setInterval(tick, 50);   // run tick() every 50 milliseconds
+});
+el("again").addEventListener("click", newRound);
+el("more").addEventListener("click", function () { if (laneCount < 6) { laneCount++; newRound(); } });
+el("fewer").addEventListener("click", function () { if (laneCount > 2) { laneCount--; newRound(); } });
+el("run100").addEventListener("click", function () { playMany(100); });
+el("run1000").addEventListener("click", function () { playMany(1000); });
+
+newRound(); // start the game when the page loads
+</script>
+</body>
+</html>
